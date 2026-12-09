@@ -32,26 +32,26 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   };
 
   const navItems = [
-    { to: '/', label: 'For You', icon: Home },
-    { to: '/following', label: 'Following', icon: Users },
-    { to: '/explore', label: 'Explore', icon: Compass },
-    { to: '/search', label: 'Search', icon: Search },
-    { to: '/upload', label: 'Upload', icon: PlusSquare, auth: true },
-    { to: '/messages', label: 'Messages', icon: MessageSquare, auth: true },
+    { to: '/trang-chu', label: 'For You', icon: Home },
+    { to: '/dang-theo-doi', label: 'Following', icon: Users },
+    { to: '/kham-pha', label: 'Explore', icon: Compass },
+    { to: '/tim-kiem', label: 'Search', icon: Search },
+    { to: '/dang-video', label: 'Upload', icon: PlusSquare, auth: true },
+    { to: '/tin-nhan', label: 'Messages', icon: MessageSquare, auth: true },
     {
-      to: '/notifications',
+      to: '/thong-bao',
       label: 'Notifications',
       icon: Bell,
       badge: unreadNotifications,
       auth: true,
     },
     {
-      to: user ? `/profile/${user.username}` : '/settings',
+      to: user ? `/profile/${user.username}` : '/cai-dat',
       label: 'Profile',
       icon: UserIcon,
       auth: true,
     },
-    { to: '/settings', label: 'Settings', icon: Settings, auth: true },
+    { to: '/cai-dat', label: 'Settings', icon: Settings, auth: true },
   ];
 
   return (
