@@ -21,20 +21,22 @@ import {
 const REFRESH_COOKIE_NAME = 'vibeshort_rt';
 
 function setRefreshCookie(res: Response, token: string, rememberMe = true) {
+  const isProd = env.nodeEnv === 'production';
   res.cookie(REFRESH_COOKIE_NAME, token, {
     httpOnly: true,
-    secure: env.nodeEnv === 'production',
-    sameSite: 'lax',
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
     path: '/api/auth',
     ...(rememberMe ? { maxAge: 7 * 24 * 60 * 60 * 1000 } : {}),
   });
 }
 
 function clearRefreshCookie(res: Response) {
+  const isProd = env.nodeEnv === 'production';
   res.clearCookie(REFRESH_COOKIE_NAME, {
     httpOnly: true,
-    secure: env.nodeEnv === 'production',
-    sameSite: 'lax',
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
     path: '/api/auth',
   });
 }

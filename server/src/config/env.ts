@@ -10,10 +10,21 @@ const resolvedClientUrl =
   (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : undefined) ||
   'http://localhost:5173';
 
+const allowedOrigins = Array.from(
+  new Set([
+    ...resolvedClientUrl.split(',').map((s) => s.trim()).filter(Boolean),
+    'https://vibeshort-pi.vercel.app',
+    'https://lehau290.github.io',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+  ])
+);
+
 export const env = {
   port: Number(process.env.PORT || 5000),
   nodeEnv: process.env.NODE_ENV || 'development',
   clientUrl: resolvedClientUrl,
+  allowedOrigins,
   databaseUrl: process.env.DATABASE_URL || 'mysql://root:password@localhost:3306/vibeshort',
   jwtAccessSecret:
     process.env.JWT_ACCESS_SECRET || 'vibeshort-dev-access-secret-key-change-in-prod-32c',

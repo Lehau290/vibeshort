@@ -45,4 +45,4 @@ RUN mkdir -p /app/server/uploads/videos /app/server/uploads/thumbnails /app/serv
 WORKDIR /app/server
 EXPOSE 5000
 
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/app.js"]
+CMD ["sh", "-c", "npx prisma migrate deploy && npx tsx prisma/seed.ts && node dist/app.js"]

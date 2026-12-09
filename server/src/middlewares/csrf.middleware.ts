@@ -10,10 +10,8 @@ export function csrfOriginGuard(req: Request, _res: Response, next: NextFunction
   const referer = req.headers.referer;
 
   const allowedOrigins = new Set([
-    env.clientUrl,
+    ...env.allowedOrigins,
     `http://localhost:${env.port}`,
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
   ]);
 
   if (origin && !allowedOrigins.has(origin)) {

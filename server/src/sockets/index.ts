@@ -26,7 +26,7 @@ export function emitToUser(userId: string, event: string, data: unknown) {
 export function initSocketIO(httpServer: HttpServer): Server {
   const io = new Server(httpServer, {
     cors: {
-      origin: env.clientUrl,
+      origin: env.allowedOrigins,
       credentials: true,
     },
   });
