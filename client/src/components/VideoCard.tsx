@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
-import { formatCompactNumber } from '../utils/format';
+import { useToast } from '../contexts/ToastContext';
+import { formatCompactNumber, formatDuration } from '../utils/format';
 import { CommentDrawer } from './CommentDrawer';
 import { ShareModal } from './ShareModal';
 import { ReportModal } from './ReportModal';
@@ -33,6 +34,7 @@ interface VideoCardProps {
 
 export function VideoCard({ video: initialVideo, muted, onToggleMute, onVideoUpdated }: VideoCardProps) {
   const { user, openAuthModal } = useAuth();
+  const { showToast } = useToast();
   const [video, setVideo] = useState<Video>(initialVideo);
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -41,6 +43,8 @@ export function VideoCard({ video: initialVideo, muted, onToggleMute, onVideoUpd
   const [isBuffering, setIsBuffering] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(initialVideo.durationSec || 0);
   const [showHeartPop, setShowHeartPop] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -174,6 +178,7 @@ export function VideoCard({ video: initialVideo, muted, onToggleMute, onVideoUpd
         { method: nextSaved ? 'POST' : 'DELETE' }
       );
       updateState({ ...optimistic, isSaved: res.isSaved, savesCount: res.savesCount });
+      showToast(nextSaved ? 'Saved to bookmarks' : 'Removed from bookmarks', 'success');
     } catch {
       updateState(video);
     }
@@ -193,6 +198,10 @@ export function VideoCard({ video: initialVideo, muted, onToggleMute, onVideoUpd
       await apiFetch(`/api/users/${video.author.id}/follow`, {
         method: nextFollowing ? 'POST' : 'DELETE',
       });
+      showToast(
+        nextFollowing ? `Following @${video.author.username}` : `Unfollowed @${video.author.username}`,
+        'success'
+      );
     } catch {
       updateState(video);
     }
@@ -209,7 +218,7 @@ export function VideoCard({ video: initialVideo, muted, onToggleMute, onVideoUpd
   return (
     <article
       ref={containerRef}
-      className="relative flex h-[calc(100dvh-7.5rem)] w-full max-w-[430px] snap-start items-center justify-center sm:h-[calc(100dvh-4rem)]"
+      className="relative flex h-[calc(100dvh-11.5rem)] w-full max-w-[420px] snap-start items-center justify-center md:h-[calc(100dvh-8.5rem)]"
     >
       {/* 9:16 Video Frame */}
       <div className="relative aspect-[9/16] h-full max-h-full w-full overflow-hidden rounded-2xl border border-white/10 bg-[#0d0d14] shadow-2xl shadow-black/70">
@@ -252,6 +261,8 @@ export function VideoCard({ video: initialVideo, muted, onToggleMute, onVideoUpd
             onTimeUpdate={() => {
               const vid = videoRef.current;
               if (vid && vid.duration) {
+                setCurrentTime(vid.currentTime);
+                setDuration(vid.duration);
                 setProgress((vid.currentTime / vid.duration) * 100);
               }
             }}
@@ -434,7 +445,31 @@ export function VideoCard({ video: initialVideo, muted, onToggleMute, onVideoUpd
           >
             <Flag className="h-3.5 w-3.5" />
           </button>
+
+          {/* Spinning Music Vinyl Disc */}
+          <div
+            className={`mt-1 flex h-10 w-10 items-center justify-center rounded-full border-2 border-zinc-700 bg-gradient-to-tr from-zinc-900 via-zinc-700 to-zinc-900 shadow-lg ${
+              isPlaying ? 'animate-spin-slow' : ''
+            }`}
+            title={video.musicTitle || 'Original Sound'}
+          >
+            <img
+              src={
+                video.author.avatarUrl ||
+                `https://api.dicebear.com/9.x/avataaars/svg?seed=${video.author.username}`
+              }
+              alt=""
+              className="h-5 w-5 rounded-full object-cover"
+            />
+          </div>
         </div>
+
+        {/* Playback Timer */}
+        {duration > 0 && (
+          <div className="pointer-events-none absolute bottom-2.5 right-3 z-10 rounded bg-black/45 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-zinc-200 backdrop-blur-sm">
+            {formatDuration(currentTime)} / {formatDuration(duration)}
+          </div>
+        )}
 
         {/* Interactive Progress Bar */}
         <input

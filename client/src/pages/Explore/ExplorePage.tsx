@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Compass, Eye, Flame, Hash, Heart, Play, UserPlus } from 'lucide-react';
+import { Compass, Flame, Hash, UserPlus } from 'lucide-react';
 import { apiFetch } from '../../services/api';
+import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
+import { VideoGridCard } from '../../components/VideoGridCard';
 import { formatCompactNumber } from '../../utils/format';
 import type { Hashtag, Video } from '../../types';
 
@@ -13,9 +16,12 @@ interface ExploreCreator {
   bio?: string | null;
   followersCount: number;
   videosCount: number;
+  isFollowing?: boolean;
 }
 
 export function ExplorePage() {
+  const { user, openAuthModal } = useAuth();
+  const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [sort, setSort] = useState<'popular' | 'likes' | 'latest'>('popular');
   const [category, setCategory] = useState<string>('All');
@@ -57,6 +63,33 @@ export function ExplorePage() {
   useEffect(() => {
     loadExplore(1, false);
   }, [sort, category, activeHashtag]);
+
+  const handleToggleFollow = async (creator: ExploreCreator) => {
+    if (!user) {
+      openAuthModal('login');
+      return;
+    }
+    const next = !creator.isFollowing;
+    setCreators((prev) =>
+      prev.map((c) =>
+        c.id === creator.id
+          ? {
+              ...c,
+              isFollowing: next,
+              followersCount: Math.max(0, c.followersCount + (next ? 1 : -1)),
+            }
+          : c
+      )
+    );
+    try {
+      await apiFetch(`/api/users/${creator.id}/follow`, {
+        method: next ? 'POST' : 'DELETE',
+      });
+      showToast(next ? `Following @${creator.username}` : `Unfollowed @${creator.username}`, 'success');
+    } catch {
+      showToast('Failed to update follow status', 'error');
+    }
+  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 px-4 py-6">
@@ -159,25 +192,39 @@ export function ExplorePage() {
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {creators.map((c) => (
-              <Link
+              <div
                 key={c.id}
-                to={`/profile/${c.username}`}
                 className="flex flex-col items-center rounded-2xl border border-white/8 bg-[#111118] p-4 text-center transition hover:border-white/20 hover:bg-[#161620]"
               >
-                <img
-                  src={
-                    c.avatarUrl ||
-                    `https://api.dicebear.com/9.x/avataaars/svg?seed=${c.username}`
-                  }
-                  alt={c.displayName}
-                  className="h-14 w-14 rounded-full object-cover ring-2 ring-white/10"
-                />
-                <p className="mt-2.5 truncate text-sm font-semibold text-white">{c.displayName}</p>
-                <p className="text-xs text-zinc-400">@{c.username}</p>
-                <p className="mt-2 text-[11px] text-zinc-500">
+                <Link to={`/profile/${c.username}`} className="flex flex-col items-center">
+                  <img
+                    src={
+                      c.avatarUrl ||
+                      `https://api.dicebear.com/9.x/avataaars/svg?seed=${c.username}`
+                    }
+                    alt={c.displayName}
+                    className="h-14 w-14 rounded-full object-cover ring-2 ring-white/10"
+                  />
+                  <p className="mt-2.5 max-w-[140px] truncate text-sm font-semibold text-white hover:underline">
+                    {c.displayName}
+                  </p>
+                  <p className="text-xs text-zinc-400">@{c.username}</p>
+                </Link>
+                <p className="mt-1.5 text-[11px] text-zinc-500">
                   {formatCompactNumber(c.followersCount)} followers
                 </p>
-              </Link>
+                <button
+                  type="button"
+                  onClick={() => handleToggleFollow(c)}
+                  className={`mt-3 w-full rounded-xl py-1.5 text-xs font-semibold transition ${
+                    c.isFollowing
+                      ? 'border border-white/15 bg-white/5 text-zinc-200'
+                      : 'bg-[#ff2d55] text-white hover:brightness-110'
+                  }`}
+                >
+                  {c.isFollowing ? 'Following' : 'Follow'}
+                </button>
+              </div>
             ))}
           </div>
         </section>
@@ -207,37 +254,7 @@ export function ExplorePage() {
           <>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {videos.map((v) => (
-              <Link
-                key={v.id}
-                to={`/video/${v.id}`}
-                className="group relative aspect-[9/16] overflow-hidden rounded-2xl border border-white/8 bg-[#111118]"
-              >
-                <video
-                  src={v.videoUrl}
-                  poster={v.thumbnailUrl || undefined}
-                  muted
-                  preload="metadata"
-                  className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" />
-                <div className="absolute right-2.5 top-2.5 rounded-full bg-black/50 p-1.5 text-white backdrop-blur-sm">
-                  <Play className="h-3.5 w-3.5 fill-current" />
-                </div>
-                <div className="absolute inset-x-0 bottom-0 p-3">
-                  <p className="line-clamp-1 text-sm font-semibold text-white">{v.title}</p>
-                  <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-300">
-                    <span>@{v.author.username}</span>
-                    <div className="flex items-center gap-2">
-                      <span className="flex items-center gap-0.5">
-                        <Eye className="h-3 w-3" /> {formatCompactNumber(v.viewsCount)}
-                      </span>
-                      <span className="flex items-center gap-0.5">
-                        <Heart className="h-3 w-3" /> {formatCompactNumber(v.likesCount)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </Link>
+              <VideoGridCard key={v.id} video={v} />
             ))}
           </div>
           {hasMore && (

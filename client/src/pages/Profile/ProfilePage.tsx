@@ -19,9 +19,12 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
 import { formatCompactNumber } from '../../utils/format';
 import { EditVideoModal } from '../../components/EditVideoModal';
 import { ReportModal } from '../../components/ReportModal';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { VideoGridCard } from '../../components/VideoGridCard';
 import type { User, Video } from '../../types';
 
 type ProfileTab = 'posted' | 'liked' | 'saved' | 'private';
@@ -29,6 +32,7 @@ type ProfileTab = 'posted' | 'liked' | 'saved' | 'private';
 export function ProfilePage() {
   const { username } = useParams<{ username: string }>();
   const { user: currentUser, openAuthModal, refreshUser } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [profile, setProfile] = useState<User | null>(null);
@@ -37,6 +41,7 @@ export function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
   const [editingVideo, setEditingVideo] = useState<Video | null>(null);
+  const [deletingVideoId, setDeletingVideoId] = useState<string | null>(null);
   const [reportUserOpen, setReportUserOpen] = useState(false);
 
   // Edit profile state
@@ -159,10 +164,12 @@ export function ProfilePage() {
     await refreshUser();
   };
 
-  const handleDeleteVideo = async (videoId: string) => {
-    if (!window.confirm('Delete this video permanently?')) return;
-    await apiFetch(`/api/videos/${videoId}`, { method: 'DELETE' });
-    setVideos((prev) => prev.filter((v) => v.id !== videoId));
+  const confirmDeleteVideo = async () => {
+    if (!deletingVideoId) return;
+    await apiFetch(`/api/videos/${deletingVideoId}`, { method: 'DELETE' });
+    setVideos((prev) => prev.filter((v) => v.id !== deletingVideoId));
+    setDeletingVideoId(null);
+    showToast('Video deleted permanently', 'success');
   };
 
   if (loading) {
@@ -375,51 +382,33 @@ export function ProfilePage() {
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {videos.map((v) => (
-            <div
+            <VideoGridCard
               key={v.id}
-              className="group relative aspect-[9/16] overflow-hidden rounded-2xl border border-white/8 bg-[#111118]"
-            >
-              <Link to={`/video/${v.id}`} className="block h-full w-full">
-                <video
-                  src={v.videoUrl}
-                  poster={v.thumbnailUrl || undefined}
-                  muted
-                  preload="metadata"
-                  className="h-full w-full object-cover transition group-hover:scale-105"
-                />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-3">
-                  <p className="line-clamp-1 text-xs font-semibold text-white">{v.title}</p>
-                  <div className="mt-1 flex items-center gap-2 text-[11px] text-zinc-300">
-                    <span className="flex items-center gap-1">
-                      <Play className="h-3 w-3" /> {formatCompactNumber(v.viewsCount)}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Heart className="h-3 w-3" /> {formatCompactNumber(v.likesCount)}
-                    </span>
+              video={v}
+              showAuthor={tab !== 'posted' && tab !== 'private'}
+              actions={
+                isOwn && (tab === 'posted' || tab === 'private') ? (
+                  <div className="absolute right-2 top-2 z-10 flex gap-1.5 opacity-0 transition group-hover:opacity-100">
+                    <button
+                      type="button"
+                      onClick={() => setEditingVideo(v)}
+                      aria-label="Edit video"
+                      className="rounded-full bg-black/75 p-1.5 text-zinc-200 backdrop-blur-sm hover:bg-[#00e5ff] hover:text-black"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingVideoId(v.id)}
+                      aria-label="Delete video"
+                      className="rounded-full bg-black/75 p-1.5 text-rose-400 backdrop-blur-sm hover:bg-rose-500 hover:text-white"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
-                </div>
-              </Link>
-              {isOwn && (tab === 'posted' || tab === 'private') && (
-                <div className="absolute right-2 top-2 flex gap-1.5 opacity-0 transition group-hover:opacity-100">
-                  <button
-                    type="button"
-                    onClick={() => setEditingVideo(v)}
-                    aria-label="Edit video"
-                    className="rounded-full bg-black/70 p-1.5 text-zinc-200 hover:bg-[#00e5ff] hover:text-black"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteVideo(v.id)}
-                    aria-label="Delete video"
-                    className="rounded-full bg-black/70 p-1.5 text-rose-400 hover:bg-rose-500 hover:text-white"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              )}
-            </div>
+                ) : undefined
+              }
+            />
           ))}
         </div>
       )}
@@ -540,6 +529,15 @@ export function ProfilePage() {
         onClose={() => setReportUserOpen(false)}
         targetType="USER"
         targetId={profile.id}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deletingVideoId)}
+        title="Delete video?"
+        description="This action cannot be undone. Your video and its comments will be permanently removed."
+        confirmLabel="Delete Video"
+        onConfirm={confirmDeleteVideo}
+        onCancel={() => setDeletingVideoId(null)}
       />
     </div>
   );

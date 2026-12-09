@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Clock, Hash, Search as SearchIcon, Trash2, Users, Video as VideoIcon } from 'lucide-react';
 import { apiFetch } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { VideoGridCard } from '../../components/VideoGridCard';
 import { formatCompactNumber } from '../../utils/format';
 import type { Hashtag, User, Video } from '../../types';
 
@@ -266,22 +267,7 @@ export function SearchPage() {
                   </h3>
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
                     {videos.map((v) => (
-                      <Link
-                        key={v.id}
-                        to={`/video/${v.id}`}
-                        className="group relative aspect-[9/16] overflow-hidden rounded-2xl border border-white/8 bg-[#111118]"
-                      >
-                        <video
-                          src={v.videoUrl}
-                          muted
-                          preload="metadata"
-                          className="h-full w-full object-cover transition group-hover:scale-105"
-                        />
-                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-3">
-                          <p className="line-clamp-1 text-sm font-semibold text-white">{v.title}</p>
-                          <p className="text-xs text-zinc-400">@{v.author.username}</p>
-                        </div>
-                      </Link>
+                      <VideoGridCard key={v.id} video={v} />
                     ))}
                   </div>
                   {hasMoreVideos && (

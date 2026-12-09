@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Film, ImagePlus, UploadCloud, X } from 'lucide-react';
+import { Camera, CheckCircle2, Film, ImagePlus, UploadCloud, X } from 'lucide-react';
 import { apiFetch, ApiError, uploadWithProgress } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
 import { formatBytes, formatDuration } from '../../utils/format';
 import type { Video, VideoPrivacy } from '../../types';
 
@@ -19,6 +20,7 @@ const CATEGORIES = [
 
 export function UploadPage() {
   const { user, openAuthModal } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [maxSizeMb, setMaxSizeMb] = useState(100);
@@ -45,6 +47,7 @@ export function UploadPage() {
 
   const videoInputRef = useRef<HTMLInputElement>(null);
   const thumbInputRef = useRef<HTMLInputElement>(null);
+  const previewVideoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     apiFetch<{ maxVideoSizeMb: number; allowedMimeTypes: string[] }>('/api/config/upload')
@@ -110,6 +113,30 @@ export function UploadPage() {
     setThumbnailPreview(URL.createObjectURL(file));
   };
 
+  const handleCaptureFrame = () => {
+    const vid = previewVideoRef.current;
+    if (!vid || !vid.videoWidth || !vid.videoHeight) {
+      showToast('Play or load the video first to capture a thumbnail', 'info');
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = vid.videoWidth;
+    canvas.height = vid.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const file = new File([blob], `thumb-${Date.now()}.png`, { type: 'image/png' });
+        handleSelectThumb(file);
+        showToast('Captured thumbnail from current video frame', 'success');
+      },
+      'image/png',
+      0.92
+    );
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!videoFile) {
@@ -139,6 +166,7 @@ export function UploadPage() {
       formData.append('allowComments', String(allowComments));
 
       const created = await uploadWithProgress<Video>('/api/videos', formData, setProgress);
+      showToast('Video published successfully!', 'success');
       navigate(`/video/${created.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Upload failed. Please try again.');
@@ -168,6 +196,7 @@ export function UploadPage() {
             <div className="space-y-3">
               <div className="relative aspect-[9/16] overflow-hidden rounded-2xl border border-white/10 bg-black">
                 <video
+                  ref={previewVideoRef}
                   src={videoPreviewUrl}
                   controls
                   onLoadedMetadata={(e) => setDurationSec(e.currentTarget.duration || 0)}
@@ -329,7 +358,7 @@ export function UploadPage() {
             <label className="mb-1.5 block text-xs font-medium text-zinc-300">
               Custom Thumbnail (optional)
             </label>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={() => thumbInputRef.current?.click()}
@@ -338,6 +367,16 @@ export function UploadPage() {
                 <ImagePlus className="h-4 w-4 text-[#00e5ff]" />
                 {thumbnailFile ? 'Change Thumbnail' : 'Upload Cover Image'}
               </button>
+              {videoPreviewUrl && (
+                <button
+                  type="button"
+                  onClick={handleCaptureFrame}
+                  className="flex items-center gap-2 rounded-xl border border-[#ff2d55]/30 bg-[#ff2d55]/10 px-4 py-2 text-xs font-medium text-[#ff2d55] hover:bg-[#ff2d55]/20"
+                >
+                  <Camera className="h-4 w-4" />
+                  Capture Current Frame
+                </button>
+              )}
               {thumbnailPreview && (
                 <img
                   src={thumbnailPreview}

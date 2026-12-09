@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { apiFetch, ApiError } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { formatRelativeTime } from '../../utils/format';
 import type { User, UserSettings } from '../../types';
 
@@ -25,11 +27,13 @@ interface SessionItem {
 
 export function SettingsPage() {
   const { user, logout, openAuthModal } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [blockedUsers, setBlockedUsers] = useState<User[]>([]);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -107,11 +111,9 @@ export function SettingsPage() {
   };
 
   const handleDeleteAccount = async () => {
-    const confirmText = window.prompt(
-      'This will permanently delete your account and all your videos. Type DELETE to confirm:'
-    );
-    if (confirmText !== 'DELETE') return;
     await apiFetch('/api/users/me', { method: 'DELETE' });
+    setDeleteDialogOpen(false);
+    showToast('Account permanently deleted', 'info');
     await logout();
     navigate('/');
   };
@@ -327,12 +329,21 @@ export function SettingsPage() {
 
         <button
           type="button"
-          onClick={handleDeleteAccount}
+          onClick={() => setDeleteDialogOpen(true)}
           className="flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500"
         >
           <Trash2 className="h-4 w-4" /> Delete Account
         </button>
       </section>
+
+      <ConfirmDialog
+        open={deleteDialogOpen}
+        title="Delete your account?"
+        description="All your videos, comments, likes, followers, and messages will be permanently deleted. This action cannot be undone."
+        confirmLabel="Delete Permanently"
+        onConfirm={handleDeleteAccount}
+        onCancel={() => setDeleteDialogOpen(false)}
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -22,6 +22,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, openAuthModal } = useAuth();
   const { unreadNotifications } = useSocket();
   const navigate = useNavigate();
+  const [quickSearch, setQuickSearch] = useState('');
+
+  const handleQuickSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = quickSearch.trim();
+    if (!q) return;
+    navigate(`/search?q=${encodeURIComponent(q)}`);
+  };
 
   const navItems = [
     { to: '/', label: 'For You', icon: Home },
@@ -192,7 +200,69 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </aside>
 
         {/* Main Content */}
-        <main className="min-w-0 flex-1 pb-20 md:pb-6">{children}</main>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Desktop / Tablet Top Bar */}
+          <header className="sticky top-0 z-20 hidden h-15 items-center justify-between gap-4 border-b border-white/8 bg-[#08080c]/85 px-6 backdrop-blur-xl md:flex">
+            <form onSubmit={handleQuickSearch} className="relative w-full max-w-md">
+              <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-zinc-400" />
+              <input
+                type="search"
+                value={quickSearch}
+                onChange={(e) => setQuickSearch(e.target.value)}
+                placeholder="Search creators, videos, or #hashtags..."
+                className="w-full rounded-full border border-white/10 bg-[#12121a] py-2 pl-10 pr-4 text-xs text-white placeholder-zinc-500 outline-none transition focus:border-[#ff2d55]/60 focus:bg-[#161622]"
+              />
+            </form>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => (user ? navigate('/upload') : openAuthModal('login'))}
+                className="flex items-center gap-1.5 rounded-xl border border-white/12 bg-[#14141e] px-3.5 py-2 text-xs font-semibold text-white transition hover:border-[#ff2d55]/50 hover:bg-[#1a1a28]"
+              >
+                <PlusSquare className="h-4 w-4 text-[#ff2d55]" />
+                <span>Upload</span>
+              </button>
+
+              {user ? (
+                <>
+                  <Link
+                    to="/notifications"
+                    aria-label="Notifications"
+                    className="relative rounded-full p-2 text-zinc-300 transition hover:bg-white/10 hover:text-white"
+                  >
+                    <Bell className="h-5 w-5" />
+                    {unreadNotifications > 0 && (
+                      <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#ff2d55] px-1 text-[9px] font-bold text-white">
+                        {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                      </span>
+                    )}
+                  </Link>
+                  <Link to={`/profile/${user.username}`} className="shrink-0">
+                    <img
+                      src={
+                        user.avatarUrl ||
+                        `https://api.dicebear.com/9.x/avataaars/svg?seed=${user.username}`
+                      }
+                      alt={user.displayName}
+                      className="h-8 w-8 rounded-full object-cover ring-2 ring-white/15 transition hover:ring-[#ff2d55]"
+                    />
+                  </Link>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openAuthModal('login')}
+                  className="rounded-xl bg-gradient-to-r from-[#ff2d55] to-[#e11d48] px-4 py-2 text-xs font-semibold text-white shadow-md shadow-[#ff2d55]/20 hover:brightness-110"
+                >
+                  Sign In
+                </button>
+              )}
+            </div>
+          </header>
+
+          <main className="min-w-0 flex-1 pb-20 md:pb-6">{children}</main>
+        </div>
       </div>
 
       {/* Mobile Bottom Navigation */}
