@@ -22,30 +22,40 @@ export function ExplorePage() {
   const activeHashtag = searchParams.get('hashtag') || '';
 
   const [videos, setVideos] = useState<Video[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const [hashtags, setHashtags] = useState<Hashtag[]>([]);
   const [creators, setCreators] = useState<ExploreCreator[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const loadExplore = (targetPage = 1, append = false) => {
     setLoading(true);
-    const params = new URLSearchParams({ sort });
+    const params = new URLSearchParams({ sort, page: String(targetPage), limit: '12' });
     if (category !== 'All') params.set('category', category);
     if (activeHashtag) params.set('hashtag', activeHashtag);
 
     apiFetch<{
-      videos: { items: Video[] };
+      videos: { items: Video[]; hasMore: boolean };
       hashtags: Hashtag[];
       creators: ExploreCreator[];
       categories: string[];
     }>(`/api/videos/explore?${params.toString()}`)
       .then((res) => {
-        setVideos(res.videos.items);
-        setHashtags(res.hashtags);
-        setCreators(res.creators);
-        setCategories(res.categories);
+        setVideos((prev) => (append ? [...prev, ...res.videos.items] : res.videos.items));
+        setHasMore(res.videos.hasMore);
+        setPage(targetPage);
+        if (!append) {
+          setHashtags(res.hashtags);
+          setCreators(res.creators);
+          setCategories(res.categories);
+        }
       })
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadExplore(1, false);
   }, [sort, category, activeHashtag]);
 
   return (
@@ -194,6 +204,7 @@ export function ExplorePage() {
             No videos found matching this filter.
           </div>
         ) : (
+          <>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {videos.map((v) => (
               <Link
@@ -229,6 +240,19 @@ export function ExplorePage() {
               </Link>
             ))}
           </div>
+          {hasMore && (
+            <div className="pt-4 text-center">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => loadExplore(page + 1, true)}
+                className="rounded-xl border border-white/10 bg-[#111118] px-6 py-2.5 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-50"
+              >
+                {loading ? 'Loading...' : 'Load More Videos'}
+              </button>
+            </div>
+          )}
+          </>
         )}
       </section>
     </div>

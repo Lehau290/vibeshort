@@ -31,6 +31,9 @@ export function AdminPage() {
   const [comments, setComments] = useState<any[]>([]);
   const [reports, setReports] = useState<any[]>([]);
   const [searchQ, setSearchQ] = useState('');
+  const [videoStatusFilter, setVideoStatusFilter] = useState('ALL');
+  const [reportStatusFilter, setReportStatusFilter] = useState('ALL');
+  const [previewVideo, setPreviewVideo] = useState<any | null>(null);
 
   const [maxVideoSizeMb, setMaxVideoSizeMb] = useState(100);
   const [allowedMimeTypes, setAllowedMimeTypes] = useState('video/mp4,video/webm');
@@ -50,15 +53,17 @@ export function AdminPage() {
         setUsers(r.items)
       );
     } else if (tab === 'videos') {
-      apiFetch<{ items: any[] }>(`/api/admin/videos?q=${encodeURIComponent(searchQ)}`).then((r) =>
-        setVideos(r.items)
-      );
+      apiFetch<{ items: any[] }>(
+        `/api/admin/videos?q=${encodeURIComponent(searchQ)}&status=${videoStatusFilter}`
+      ).then((r) => setVideos(r.items));
     } else if (tab === 'comments') {
       apiFetch<{ items: any[] }>(`/api/admin/comments?q=${encodeURIComponent(searchQ)}`).then((r) =>
         setComments(r.items)
       );
     } else if (tab === 'reports') {
-      apiFetch<{ items: any[] }>('/api/admin/reports').then((r) => setReports(r.items));
+      apiFetch<{ items: any[] }>(`/api/admin/reports?status=${reportStatusFilter}`).then((r) =>
+        setReports(r.items)
+      );
     } else if (tab === 'config') {
       apiFetch<{ maxVideoSizeMb: number; allowedMimeTypes: string }>('/api/admin/config').then(
         (cfg) => {
@@ -67,7 +72,7 @@ export function AdminPage() {
         }
       );
     }
-  }, [user?.role, tab, searchQ]);
+  }, [user?.role, tab, searchQ, videoStatusFilter, reportStatusFilter]);
 
   if (user?.role !== 'ADMIN') {
     return (
@@ -227,7 +232,27 @@ export function AdminPage() {
                   <td className="p-3.5 font-medium text-white">@{u.username}</td>
                   <td className="p-3.5 text-zinc-400">{u.email}</td>
                   <td className="p-3.5">
-                    <span className="rounded-md bg-white/10 px-2 py-0.5 text-xs">{u.role}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const nextRole = u.role === 'ADMIN' ? 'USER' : 'ADMIN';
+                        await apiFetch(`/api/admin/users/${u.id}/status`, {
+                          method: 'PATCH',
+                          body: JSON.stringify({ role: nextRole }),
+                        });
+                        setUsers((prev) =>
+                          prev.map((x) => (x.id === u.id ? { ...x, role: nextRole } : x))
+                        );
+                      }}
+                      title="Click to toggle USER/ADMIN role"
+                      className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
+                        u.role === 'ADMIN'
+                          ? 'bg-[#00e5ff]/20 text-[#00e5ff]'
+                          : 'bg-white/10 text-zinc-200 hover:bg-white/20'
+                      }`}
+                    >
+                      {u.role}
+                    </button>
                   </td>
                   <td className="p-3.5">
                     <span
@@ -283,7 +308,24 @@ export function AdminPage() {
 
       {/* Videos Table */}
       {tab === 'videos' && (
-        <div className="overflow-x-auto rounded-2xl border border-white/8 bg-[#111118]">
+        <div className="space-y-3">
+          <div className="flex gap-2">
+            {['ALL', 'READY', 'HIDDEN', 'FAILED'].map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setVideoStatusFilter(st)}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold ${
+                  videoStatusFilter === st
+                    ? 'bg-white text-black'
+                    : 'bg-[#111118] text-zinc-400 hover:text-white'
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+          <div className="overflow-x-auto rounded-2xl border border-white/8 bg-[#111118]">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-white/8 text-xs text-zinc-400">
               <tr>
@@ -298,9 +340,13 @@ export function AdminPage() {
               {videos.map((v) => (
                 <tr key={v.id}>
                   <td className="p-3.5">
-                    <Link to={`/video/${v.id}`} className="font-medium text-white hover:underline">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewVideo(v)}
+                      className="text-left font-medium text-white hover:text-[#00e5ff] hover:underline"
+                    >
                       {v.title}
-                    </Link>
+                    </button>
                   </td>
                   <td className="p-3.5 text-zinc-400">@{v.author.username}</td>
                   <td className="p-3.5">
@@ -343,6 +389,26 @@ export function AdminPage() {
               ))}
             </tbody>
           </table>
+          </div>
+          {previewVideo && (
+            <div className="rounded-2xl border border-white/10 bg-[#111118] p-4">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-sm font-semibold text-white">Preview: {previewVideo.title}</p>
+                <button
+                  type="button"
+                  onClick={() => setPreviewVideo(null)}
+                  className="text-xs text-zinc-400 hover:text-white"
+                >
+                  Close preview
+                </button>
+              </div>
+              <video
+                src={previewVideo.videoUrl}
+                controls
+                className="max-h-80 w-full rounded-xl bg-black object-contain"
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -378,6 +444,22 @@ export function AdminPage() {
       {/* Reports Management */}
       {tab === 'reports' && (
         <div className="space-y-3">
+          <div className="flex gap-2">
+            {['ALL', 'PENDING', 'RESOLVED', 'DISMISSED'].map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setReportStatusFilter(st)}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold ${
+                  reportStatusFilter === st
+                    ? 'bg-white text-black'
+                    : 'bg-[#111118] text-zinc-400 hover:text-white'
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
           {reports.length === 0 ? (
             <div className="rounded-2xl border border-white/8 bg-[#111118] py-12 text-center text-sm text-zinc-500">
               No reports found.
@@ -409,24 +491,44 @@ export function AdminPage() {
                     {r.status}
                   </span>
                   {r.status === 'PENDING' && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const note = window.prompt('Resolution note (optional):') || 'Reviewed';
-                        await apiFetch(`/api/admin/reports/${r.id}`, {
-                          method: 'PATCH',
-                          body: JSON.stringify({ status: 'RESOLVED', resolutionNote: note }),
-                        });
-                        setReports((prev) =>
-                          prev.map((x) =>
-                            x.id === r.id ? { ...x, status: 'RESOLVED', resolutionNote: note } : x
-                          )
-                        );
-                      }}
-                      className="rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/30"
-                    >
-                      Resolve
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const note = window.prompt('Resolution note (optional):') || 'Reviewed';
+                          await apiFetch(`/api/admin/reports/${r.id}`, {
+                            method: 'PATCH',
+                            body: JSON.stringify({ status: 'RESOLVED', resolutionNote: note }),
+                          });
+                          setReports((prev) =>
+                            prev.map((x) =>
+                              x.id === r.id ? { ...x, status: 'RESOLVED', resolutionNote: note } : x
+                            )
+                          );
+                        }}
+                        className="rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/30"
+                      >
+                        Resolve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const note = window.prompt('Dismiss reason (optional):') || 'No violation found';
+                          await apiFetch(`/api/admin/reports/${r.id}`, {
+                            method: 'PATCH',
+                            body: JSON.stringify({ status: 'DISMISSED', resolutionNote: note }),
+                          });
+                          setReports((prev) =>
+                            prev.map((x) =>
+                              x.id === r.id ? { ...x, status: 'DISMISSED', resolutionNote: note } : x
+                            )
+                          );
+                        }}
+                        className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-white/15"
+                      >
+                        Dismiss
+                      </button>
+                    </>
                   )}
                 </div>
               </div>

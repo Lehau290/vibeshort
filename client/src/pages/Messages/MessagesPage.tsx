@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Check, CheckCheck, MessageSquare, Play, Send } from 'lucide-react';
+import { ArrowLeft, Check, CheckCheck, MessageSquare, Play, Plus, Search, Send, X } from 'lucide-react';
 import { apiFetch } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSocket } from '../../contexts/SocketContext';
 import { formatRelativeTime } from '../../utils/format';
-import type { ConversationItem, MessageItem } from '../../types';
+import type { ConversationItem, MessageItem, User } from '../../types';
 
 export function MessagesPage() {
   const { user, openAuthModal } = useAuth();
@@ -15,34 +15,73 @@ export function MessagesPage() {
 
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [messages, setMessages] = useState<MessageItem[]>([]);
+  const [msgPage, setMsgPage] = useState(1);
+  const [hasMoreMsgs, setHasMoreMsgs] = useState(false);
   const [input, setInput] = useState('');
   const [typingUser, setTypingUser] = useState(false);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  // New conversation modal
+  const [newChatOpen, setNewChatOpen] = useState(false);
+  const [userQuery, setUserQuery] = useState('');
+  const [userResults, setUserResults] = useState<User[]>([]);
+  const newChatDialogRef = useRef<HTMLDialogElement>(null);
+
+  const loadConversations = async () => {
+    const list = await apiFetch<ConversationItem[]>('/api/conversations');
+    setConversations(list);
+    return list;
+  };
+
   useEffect(() => {
     if (!user) return;
-    apiFetch<ConversationItem[]>('/api/conversations').then((list) => {
-      setConversations(list);
-      if (!activeId && list.length > 0) {
-        setSearchParams({ c: list[0].id }, { replace: true });
-      }
-    });
+    loadConversations();
   }, [user]);
 
   useEffect(() => {
-    if (!user || !activeId) return;
+    const d = newChatDialogRef.current;
+    if (!d) return;
+    if (newChatOpen && !d.open) d.showModal();
+    else if (!newChatOpen && d.open) d.close();
+  }, [newChatOpen]);
+
+  useEffect(() => {
+    if (!newChatOpen || !userQuery.trim()) {
+      setUserResults([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      apiFetch<{ items: User[] }>(`/api/search/users?q=${encodeURIComponent(userQuery.trim())}&limit=10`)
+        .then((res) => setUserResults(res.items.filter((u) => u.id !== user?.id)))
+        .catch(() => setUserResults([]));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [newChatOpen, userQuery, user?.id]);
+
+  const loadMessages = async (convId: string, targetPage = 1, prepend = false) => {
     setLoadingMsgs(true);
-    apiFetch<{ items: MessageItem[] }>(`/api/conversations/${activeId}/messages?limit=50`)
-      .then((res) => {
-        setMessages(res.items);
+    try {
+      const res = await apiFetch<{ items: MessageItem[]; hasMore: boolean }>(
+        `/api/conversations/${convId}/messages?page=${targetPage}&limit=30`
+      );
+      setMessages((prev) => (prepend ? [...res.items, ...prev] : res.items));
+      setMsgPage(targetPage);
+      setHasMoreMsgs(res.hasMore);
+      if (!prepend) {
         setConversations((prev) =>
-          prev.map((c) => (c.id === activeId ? { ...c, unreadCount: 0 } : c))
+          prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
         );
         setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 80);
-      })
-      .finally(() => setLoadingMsgs(false));
+      }
+    } finally {
+      setLoadingMsgs(false);
+    }
+  };
 
+  useEffect(() => {
+    if (!user || !activeId) return;
+    loadMessages(activeId, 1, false);
     socket?.emit('conversation:join', activeId);
     return () => {
       socket?.emit('conversation:leave', activeId);
@@ -82,7 +121,9 @@ export function MessagesPage() {
     const onRead = (payload: { conversationId: string; readAt: string }) => {
       if (payload.conversationId === activeId) {
         setMessages((prev) =>
-          prev.map((m) => (m.senderId === user?.id && !m.readAt ? { ...m, readAt: payload.readAt } : m))
+          prev.map((m) =>
+            m.senderId === user?.id && !m.readAt ? { ...m, readAt: payload.readAt } : m
+          )
         );
       }
     };
@@ -116,6 +157,17 @@ export function MessagesPage() {
 
   const activeConv = conversations.find((c) => c.id === activeId);
 
+  const handleStartConversation = async (targetUserId: string) => {
+    const conv = await apiFetch<{ id: string }>('/api/conversations', {
+      method: 'POST',
+      body: JSON.stringify({ targetUserId }),
+    });
+    await loadConversations();
+    setNewChatOpen(false);
+    setUserQuery('');
+    setSearchParams({ c: conv.id });
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeId || !input.trim()) return;
@@ -132,15 +184,26 @@ export function MessagesPage() {
   };
 
   return (
-    <div className="mx-auto grid h-[calc(100dvh-4rem)] max-w-6xl grid-cols-1 overflow-hidden md:grid-cols-12 md:p-4 md:gap-4">
+    <div className="mx-auto grid h-[calc(100dvh-7.5rem)] max-w-6xl grid-cols-1 overflow-hidden md:h-[calc(100dvh-4rem)] md:grid-cols-12 md:gap-4 md:p-4">
       {/* Conversations List */}
-      <aside className="overflow-y-auto border-r border-white/8 bg-[#111118] md:col-span-4 md:rounded-2xl md:border">
-        <div className="border-b border-white/8 p-4">
+      <aside
+        className={`${
+          activeId ? 'hidden md:block' : 'block'
+        } overflow-y-auto border-r border-white/8 bg-[#111118] md:col-span-4 md:rounded-2xl md:border`}
+      >
+        <div className="flex items-center justify-between border-b border-white/8 p-4">
           <h1 className="font-display text-lg font-bold text-white">Messages</h1>
+          <button
+            type="button"
+            onClick={() => setNewChatOpen(true)}
+            className="flex items-center gap-1 rounded-lg bg-[#ff2d55]/15 px-2.5 py-1.5 text-xs font-semibold text-[#ff2d55] hover:bg-[#ff2d55]/25"
+          >
+            <Plus className="h-3.5 w-3.5" /> New
+          </button>
         </div>
         {conversations.length === 0 ? (
           <div className="p-6 text-center text-xs text-zinc-500">
-            No conversations yet. Visit any creator&apos;s profile and click Message!
+            No conversations yet. Click <strong>New</strong> to start chatting!
           </div>
         ) : (
           <div className="divide-y divide-white/5">
@@ -197,14 +260,27 @@ export function MessagesPage() {
       </aside>
 
       {/* Active Chat Area */}
-      <section className="flex flex-col overflow-hidden bg-[#111118] md:col-span-8 md:rounded-2xl md:border md:border-white/8">
+      <section
+        className={`${
+          activeId ? 'flex' : 'hidden md:flex'
+        } flex-col overflow-hidden bg-[#111118] md:col-span-8 md:rounded-2xl md:border md:border-white/8`}
+      >
         {!activeConv?.participant ? (
-          <div className="flex flex-1 items-center justify-center text-sm text-zinc-500">
-            Select a conversation to start chatting
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-zinc-500">
+            <MessageSquare className="h-10 w-10 text-zinc-600" />
+            <p>Select a conversation or start a new chat</p>
           </div>
         ) : (
           <>
-            <div className="flex items-center gap-3 border-b border-white/8 px-5 py-3.5">
+            <div className="flex items-center gap-3 border-b border-white/8 px-4 py-3.5">
+              <button
+                type="button"
+                onClick={() => setSearchParams({})}
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white md:hidden"
+                aria-label="Back to conversations"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </button>
               <Link to={`/profile/${activeConv.participant.username}`}>
                 <img
                   src={
@@ -230,7 +306,20 @@ export function MessagesPage() {
             </div>
 
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
-              {loadingMsgs ? (
+              {hasMoreMsgs && (
+                <div className="text-center">
+                  <button
+                    type="button"
+                    disabled={loadingMsgs}
+                    onClick={() => activeId && loadMessages(activeId, msgPage + 1, true)}
+                    className="rounded-lg border border-white/10 px-3 py-1 text-xs text-zinc-300 hover:bg-white/5"
+                  >
+                    Load older messages
+                  </button>
+                </div>
+              )}
+
+              {loadingMsgs && messages.length === 0 ? (
                 <p className="py-8 text-center text-xs text-zinc-500">Loading messages...</p>
               ) : (
                 messages.map((m) => {
@@ -274,10 +363,7 @@ export function MessagesPage() {
               <div ref={bottomRef} />
             </div>
 
-            <form
-              onSubmit={handleSend}
-              className="flex gap-2 border-t border-white/8 p-3.5"
-            >
+            <form onSubmit={handleSend} className="flex gap-2 border-t border-white/8 p-3.5">
               <input
                 type="text"
                 value={input}
@@ -302,6 +388,66 @@ export function MessagesPage() {
           </>
         )}
       </section>
+
+      {/* New Chat Modal */}
+      <dialog
+        ref={newChatDialogRef}
+        onCancel={() => setNewChatOpen(false)}
+        onClick={(e) => {
+          if (e.target === newChatDialogRef.current) setNewChatOpen(false);
+        }}
+        className="w-full max-w-md p-4"
+      >
+        <div className="relative rounded-2xl border border-white/10 bg-[#12121a] p-5 shadow-2xl">
+          <button
+            type="button"
+            onClick={() => setNewChatOpen(false)}
+            className="absolute right-4 top-4 rounded-full p-1.5 text-zinc-400 hover:bg-white/10"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <h3 className="mb-3 font-display text-lg font-bold text-white">New Message</h3>
+          <div className="relative mb-3">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
+            <input
+              type="search"
+              value={userQuery}
+              onChange={(e) => setUserQuery(e.target.value)}
+              placeholder="Search username or name..."
+              className="w-full rounded-xl border border-white/10 bg-[#1a1a24] py-2 pl-9 pr-3 text-sm text-white outline-none focus:border-[#00e5ff]"
+            />
+          </div>
+          <div className="max-h-64 space-y-2 overflow-y-auto">
+            {userResults.length === 0 ? (
+              <p className="py-6 text-center text-xs text-zinc-500">
+                {userQuery.trim() ? 'No matching users found.' : 'Type to search creators.'}
+              </p>
+            ) : (
+              userResults.map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => handleStartConversation(u.id)}
+                  className="flex w-full items-center gap-3 rounded-xl border border-white/5 bg-[#181822] p-2.5 text-left hover:border-white/20"
+                >
+                  <img
+                    src={
+                      u.avatarUrl ||
+                      `https://api.dicebear.com/9.x/avataaars/svg?seed=${u.username}`
+                    }
+                    alt={u.displayName}
+                    className="h-9 w-9 rounded-full object-cover"
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-white">{u.displayName}</p>
+                    <p className="text-xs text-zinc-400">@{u.username}</p>
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      </dialog>
     </div>
   );
 }

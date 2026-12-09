@@ -13,6 +13,7 @@ import { NotificationsPage } from './pages/Notifications/NotificationsPage';
 import { MessagesPage } from './pages/Messages/MessagesPage';
 import { SettingsPage } from './pages/Settings/SettingsPage';
 import { AdminPage } from './pages/Admin/AdminPage';
+import { AuthPage } from './pages/Auth/AuthPage';
 
 export function App() {
   return (
@@ -32,6 +33,10 @@ export function App() {
               <Route path="/messages" element={<MessagesPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/admin" element={<AdminPage />} />
+              <Route path="/login" element={<AuthPage mode="login" />} />
+              <Route path="/register" element={<AuthPage mode="register" />} />
+              <Route path="/forgot-password" element={<AuthPage mode="forgot" />} />
+              <Route path="/reset-password" element={<AuthPage mode="reset" />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </AppLayout>

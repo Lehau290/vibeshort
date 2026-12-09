@@ -5,9 +5,11 @@ import {
   Bookmark,
   Camera,
   Edit3,
+  Flag,
   Heart,
   Lock,
   MessageSquare,
+  Pencil,
   Play,
   Trash2,
   UserCheck,
@@ -18,6 +20,8 @@ import {
 import { apiFetch } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatCompactNumber } from '../../utils/format';
+import { EditVideoModal } from '../../components/EditVideoModal';
+import { ReportModal } from '../../components/ReportModal';
 import type { User, Video } from '../../types';
 
 type ProfileTab = 'posted' | 'liked' | 'saved' | 'private';
@@ -32,6 +36,8 @@ export function ProfilePage() {
   const [videos, setVideos] = useState<Video[]>([]);
   const [loading, setLoading] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
+  const [editingVideo, setEditingVideo] = useState<Video | null>(null);
+  const [reportUserOpen, setReportUserOpen] = useState(false);
 
   // Edit profile state
   const [displayName, setDisplayName] = useState('');
@@ -271,18 +277,28 @@ export function ProfilePage() {
                 <MessageSquare className="h-4 w-4" /> Message
               </button>
               {currentUser && (
-                <button
-                  type="button"
-                  onClick={handleBlock}
-                  title={profile.isBlocked ? 'Unblock user' : 'Block user'}
-                  className={`rounded-xl border p-2 ${
-                    profile.isBlocked
-                      ? 'border-rose-500/40 bg-rose-500/15 text-rose-400'
-                      : 'border-white/10 bg-[#111118] text-zinc-400 hover:text-rose-400'
-                  }`}
-                >
-                  <Ban className="h-4 w-4" />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleBlock}
+                    title={profile.isBlocked ? 'Unblock user' : 'Block user'}
+                    className={`rounded-xl border p-2 ${
+                      profile.isBlocked
+                        ? 'border-rose-500/40 bg-rose-500/15 text-rose-400'
+                        : 'border-white/10 bg-[#111118] text-zinc-400 hover:text-rose-400'
+                    }`}
+                  >
+                    <Ban className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportUserOpen(true)}
+                    title="Report user"
+                    className="rounded-xl border border-white/10 bg-[#111118] p-2 text-zinc-400 hover:text-rose-400"
+                  >
+                    <Flag className="h-4 w-4" />
+                  </button>
+                </>
               )}
             </>
           )}
@@ -383,15 +399,25 @@ export function ProfilePage() {
                   </div>
                 </div>
               </Link>
-              {isOwn && tab === 'posted' && (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteVideo(v.id)}
-                  aria-label="Delete video"
-                  className="absolute right-2 top-2 rounded-full bg-black/70 p-1.5 text-rose-400 opacity-0 transition group-hover:opacity-100 hover:bg-rose-500 hover:text-white"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+              {isOwn && (tab === 'posted' || tab === 'private') && (
+                <div className="absolute right-2 top-2 flex gap-1.5 opacity-0 transition group-hover:opacity-100">
+                  <button
+                    type="button"
+                    onClick={() => setEditingVideo(v)}
+                    aria-label="Edit video"
+                    className="rounded-full bg-black/70 p-1.5 text-zinc-200 hover:bg-[#00e5ff] hover:text-black"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteVideo(v.id)}
+                    aria-label="Delete video"
+                    className="rounded-full bg-black/70 p-1.5 text-rose-400 hover:bg-rose-500 hover:text-white"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               )}
             </div>
           ))}
@@ -499,6 +525,22 @@ export function ProfilePage() {
           </div>
         </div>
       </dialog>
+
+      <EditVideoModal
+        open={Boolean(editingVideo)}
+        onClose={() => setEditingVideo(null)}
+        video={editingVideo}
+        onUpdated={(updated) =>
+          setVideos((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
+        }
+      />
+
+      <ReportModal
+        open={reportUserOpen}
+        onClose={() => setReportUserOpen(false)}
+        targetType="USER"
+        targetId={profile.id}
+      />
     </div>
   );
 }

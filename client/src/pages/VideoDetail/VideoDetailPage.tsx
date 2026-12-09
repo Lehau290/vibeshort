@@ -9,6 +9,7 @@ import {
   Loader2,
   MessageCircle,
   Music2,
+  Pencil,
   Send,
   Share2,
   Trash2,
@@ -18,6 +19,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { formatCompactNumber, formatRelativeTime } from '../../utils/format';
 import { ShareModal } from '../../components/ShareModal';
 import { ReportModal } from '../../components/ReportModal';
+import { EditVideoModal } from '../../components/EditVideoModal';
 import type { CommentItem, Video } from '../../types';
 
 export function VideoDetailPage() {
@@ -33,6 +35,8 @@ export function VideoDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [replyTo, setReplyTo] = useState<CommentItem | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -112,11 +116,50 @@ export function VideoDetailPage() {
     if (!newComment.trim()) return;
     const created = await apiFetch<CommentItem>(`/api/videos/${video.id}/comments`, {
       method: 'POST',
-      body: JSON.stringify({ content: newComment.trim() }),
+      body: JSON.stringify({ content: newComment.trim(), parentId: replyTo?.id || null }),
     });
-    setComments((prev) => [created, ...prev]);
+    if (replyTo) {
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === replyTo.id ? { ...c, replies: [...(c.replies || []), created] } : c
+        )
+      );
+    } else {
+      setComments((prev) => [created, ...prev]);
+    }
     setVideo({ ...video, commentsCount: video.commentsCount + 1 });
     setNewComment('');
+    setReplyTo(null);
+  };
+
+  const handleLikeComment = async (commentId: string) => {
+    if (!user) return openAuthModal('login');
+    const res = await apiFetch<{ isLiked: boolean; likesCount: number }>(
+      `/api/comments/${commentId}/like`,
+      { method: 'POST' }
+    );
+    setComments((prev) =>
+      prev.map((c) =>
+        c.id === commentId
+          ? { ...c, isLiked: res.isLiked, likesCount: res.likesCount }
+          : {
+              ...c,
+              replies: c.replies?.map((r) =>
+                r.id === commentId ? { ...r, isLiked: res.isLiked, likesCount: res.likesCount } : r
+              ),
+            }
+      )
+    );
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    await apiFetch(`/api/comments/${commentId}`, { method: 'DELETE' });
+    setComments((prev) =>
+      prev
+        .filter((c) => c.id !== commentId)
+        .map((c) => ({ ...c, replies: c.replies?.filter((r) => r.id !== commentId) }))
+    );
+    setVideo({ ...video, commentsCount: Math.max(0, video.commentsCount - 1) });
   };
 
   const handleDeleteVideo = async () => {
@@ -188,14 +231,24 @@ export function VideoDetailPage() {
                 </button>
               )}
               {canDelete && (
-                <button
-                  type="button"
-                  onClick={handleDeleteVideo}
-                  className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2 text-rose-400 hover:bg-rose-500/20"
-                  title="Delete video"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setEditOpen(true)}
+                    className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:bg-white/10 hover:text-white"
+                    title="Edit video"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDeleteVideo}
+                    className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2 text-rose-400 hover:bg-rose-500/20"
+                    title="Delete video"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -278,45 +331,109 @@ export function VideoDetailPage() {
               <p className="py-6 text-center text-xs text-zinc-500">No comments yet.</p>
             ) : (
               comments.map((c) => (
-                <div key={c.id} className="flex gap-2.5">
-                  <img
-                    src={
-                      c.author.avatarUrl ||
-                      `https://api.dicebear.com/9.x/avataaars/svg?seed=${c.author.username}`
-                    }
-                    alt={c.author.displayName}
-                    className="h-7 w-7 rounded-full object-cover"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-zinc-200">
-                      @{c.author.username}{' '}
-                      <span className="font-normal text-zinc-500">
-                        {formatRelativeTime(c.createdAt)}
-                      </span>
-                    </p>
-                    <p className="text-sm text-zinc-300">{c.content}</p>
+                <div key={c.id} className="space-y-2">
+                  <div className="flex gap-2.5">
+                    <img
+                      src={
+                        c.author.avatarUrl ||
+                        `https://api.dicebear.com/9.x/avataaars/svg?seed=${c.author.username}`
+                      }
+                      alt={c.author.displayName}
+                      className="h-7 w-7 rounded-full object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-zinc-200">
+                        @{c.author.username}{' '}
+                        <span className="font-normal text-zinc-500">
+                          {formatRelativeTime(c.createdAt)}
+                        </span>
+                      </p>
+                      <p className="text-sm text-zinc-300">{c.content}</p>
+                      <div className="mt-1 flex items-center gap-3 text-[11px] text-zinc-400">
+                        <button
+                          type="button"
+                          onClick={() => handleLikeComment(c.id)}
+                          className={`flex items-center gap-1 ${c.isLiked ? 'text-[#ff2d55]' : 'hover:text-white'}`}
+                        >
+                          <Heart className={`h-3 w-3 ${c.isLiked ? 'fill-current' : ''}`} />
+                          {c.likesCount}
+                        </button>
+                        {video.allowComments && (
+                          <button
+                            type="button"
+                            onClick={() => setReplyTo(c)}
+                            className="hover:text-white"
+                          >
+                            Reply
+                          </button>
+                        )}
+                        {user &&
+                          (user.id === c.author.id ||
+                            user.id === video.authorId ||
+                            user.role === 'ADMIN') && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteComment(c.id)}
+                              className="text-rose-400/80 hover:text-rose-400"
+                            >
+                              Delete
+                            </button>
+                          )}
+                      </div>
+                    </div>
                   </div>
+                  {c.replies?.map((r) => (
+                    <div key={r.id} className="ml-9 flex gap-2">
+                      <img
+                        src={
+                          r.author.avatarUrl ||
+                          `https://api.dicebear.com/9.x/avataaars/svg?seed=${r.author.username}`
+                        }
+                        alt={r.author.displayName}
+                        className="h-6 w-6 rounded-full object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-zinc-200">
+                          @{r.author.username}{' '}
+                          <span className="font-normal text-zinc-500">
+                            {formatRelativeTime(r.createdAt)}
+                          </span>
+                        </p>
+                        <p className="text-xs text-zinc-300">{r.content}</p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ))
             )}
           </div>
 
           {video.allowComments && (
-            <form onSubmit={handleAddComment} className="mt-2 flex gap-2 border-t border-white/10 pt-3">
-              <input
-                type="text"
-                value={newComment}
-                onChange={(e) => setNewComment(e.target.value)}
-                placeholder={user ? 'Write a comment...' : 'Sign in to comment...'}
-                className="flex-1 rounded-xl border border-white/10 bg-[#1a1a24] px-3.5 py-2 text-sm text-white outline-none focus:border-[#ff2d55]"
-              />
-              <button
-                type="submit"
-                disabled={!newComment.trim()}
-                className="rounded-xl bg-[#ff2d55] px-4 text-white disabled:opacity-40"
-              >
-                <Send className="h-4 w-4" />
-              </button>
+            <form onSubmit={handleAddComment} className="mt-2 space-y-1.5 border-t border-white/10 pt-3">
+              {replyTo && (
+                <div className="flex items-center justify-between rounded-lg bg-white/5 px-2.5 py-1 text-xs text-zinc-300">
+                  <span>Replying to @{replyTo.author.username}</span>
+                  <button type="button" onClick={() => setReplyTo(null)} className="text-zinc-400 hover:text-white">
+                    Cancel
+                  </button>
+                </div>
+              )}
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newComment}
+                  onChange={(e) => setNewComment(e.target.value)}
+                  placeholder={user ? 'Write a comment...' : 'Sign in to comment...'}
+                  className="flex-1 rounded-xl border border-white/10 bg-[#1a1a24] px-3.5 py-2 text-sm text-white outline-none focus:border-[#ff2d55]"
+                />
+                <button
+                  type="submit"
+                  disabled={!newComment.trim()}
+                  className="rounded-xl bg-[#ff2d55] px-4 text-white disabled:opacity-40"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              </div>
             </form>
           )}
         </div>
@@ -360,6 +477,12 @@ export function VideoDetailPage() {
         onClose={() => setReportOpen(false)}
         targetType="VIDEO"
         targetId={video.id}
+      />
+      <EditVideoModal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        video={video}
+        onUpdated={(updated) => setVideo(updated)}
       />
     </div>
   );

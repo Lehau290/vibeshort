@@ -19,6 +19,8 @@ export function SearchPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [videos, setVideos] = useState<Video[]>([]);
   const [hashtags, setHashtags] = useState<Hashtag[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMoreVideos, setHasMoreVideos] = useState(false);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
 
@@ -39,10 +41,10 @@ export function SearchPage() {
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  const executeSearch = async (q: string) => {
+  const executeSearch = async (q: string, targetPage = 1, append = false) => {
     const trimmed = q.trim();
     if (!trimmed) return;
-    setSearchParams({ q: trimmed });
+    if (!append) setSearchParams({ q: trimmed });
     setLoading(true);
     setSearched(true);
     try {
@@ -50,11 +52,18 @@ export function SearchPage() {
         users: User[];
         videos: Video[];
         hashtags: Hashtag[];
-      }>(`/api/search?q=${encodeURIComponent(trimmed)}`);
-      setUsers(res.users);
-      setVideos(res.videos);
-      setHashtags(res.hashtags);
-      if (user) {
+        hasMoreVideos: boolean;
+      }>(`/api/search?q=${encodeURIComponent(trimmed)}&page=${targetPage}&limit=12`);
+      if (append) {
+        setVideos((prev) => [...prev, ...res.videos]);
+      } else {
+        setUsers(res.users);
+        setVideos(res.videos);
+        setHashtags(res.hashtags);
+      }
+      setPage(targetPage);
+      setHasMoreVideos(Boolean(res.hasMoreVideos));
+      if (user && !append) {
         apiFetch<Array<{ id: string; query: string }>>('/api/search/history')
           .then(setHistory)
           .catch(() => {});
@@ -275,6 +284,18 @@ export function SearchPage() {
                       </Link>
                     ))}
                   </div>
+                  {hasMoreVideos && (
+                    <div className="pt-2 text-center">
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => executeSearch(query, page + 1, true)}
+                        className="rounded-xl border border-white/10 bg-[#111118] px-5 py-2 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-50"
+                      >
+                        {loading ? 'Loading...' : 'Load more videos'}
+                      </button>
+                    </div>
+                  )}
                 </section>
               )}
             </div>

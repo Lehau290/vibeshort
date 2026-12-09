@@ -1,4 +1,5 @@
 import http from 'http';
+import fs from 'fs';
 import path from 'path';
 import express from 'express';
 import cors from 'cors';
@@ -75,13 +76,22 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/admin', adminRoutes);
 
-// 404 fallback
+// 404 fallback for API
 app.use('/api/*', (_req, res) => {
   res.status(404).json({
     success: false,
     error: { code: 'NOT_FOUND', message: 'API endpoint not found' },
   });
 });
+
+// Serve built React frontend in production (single-service deployment)
+const clientDistDir = path.resolve(process.cwd(), '../client/dist');
+if (env.nodeEnv === 'production' && fs.existsSync(clientDistDir)) {
+  app.use(express.static(clientDistDir));
+  app.get('*', (_req, res) => {
+    res.sendFile(path.join(clientDistDir, 'index.html'));
+  });
+}
 
 app.use(errorHandler);
 
