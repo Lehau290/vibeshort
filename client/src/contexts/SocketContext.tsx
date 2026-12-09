@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { getAccessToken, apiFetch } from '../services/api';
+import { API_BASE_URL, getAccessToken, apiFetch } from '../services/api';
 import { useAuth } from './AuthContext';
 import type { NotificationItem } from '../types';
 
@@ -42,7 +42,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       .then((res) => setUnreadNotifications(res.unreadCount))
       .catch(() => {});
 
-    const s = io('/', {
+    const s = io(API_BASE_URL || '/', {
       auth: { token },
       transports: ['websocket', 'polling'],
     });

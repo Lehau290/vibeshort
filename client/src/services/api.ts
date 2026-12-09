@@ -1,5 +1,12 @@
 import type { ApiResponse } from '../types';
 
+export const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+export function resolveApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${API_BASE_URL}${path}`;
+}
+
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
 
@@ -15,7 +22,7 @@ async function refreshAccessToken(): Promise<string | null> {
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {
     try {
-      const res = await fetch('/api/auth/refresh', {
+      const res = await fetch(resolveApiUrl('/api/auth/refresh'), {
         method: 'POST',
         credentials: 'include',
       });
@@ -65,7 +72,9 @@ export async function apiFetch<T>(
     finalHeaders.Authorization = `Bearer ${accessToken}`;
   }
 
-  let response = await fetch(path, {
+  const fullUrl = resolveApiUrl(path);
+
+  let response = await fetch(fullUrl, {
     ...rest,
     headers: finalHeaders,
     body,
@@ -76,13 +85,22 @@ export async function apiFetch<T>(
     const newToken = await refreshAccessToken();
     if (newToken) {
       finalHeaders.Authorization = `Bearer ${newToken}`;
-      response = await fetch(path, {
+      response = await fetch(fullUrl, {
         ...rest,
         headers: finalHeaders,
         body,
         credentials: 'include',
       });
     }
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json') && response.status === 404) {
+    throw new ApiError(
+      'Backend API server is not connected yet. Please deploy the Node.js + MySQL backend (e.g. Render) and configure VITE_API_URL.',
+      404,
+      'BACKEND_NOT_CONNECTED'
+    );
   }
 
   const json = (await response.json().catch(() => ({}))) as ApiResponse<T>;
@@ -105,7 +123,7 @@ export function uploadWithProgress<T>(
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', url);
+    xhr.open('POST', resolveApiUrl(url));
     xhr.withCredentials = true;
     if (accessToken) {
       xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
