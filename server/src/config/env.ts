@@ -4,10 +4,16 @@ import path from 'path';
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
 
+const resolvedClientUrl =
+  process.env.CLIENT_URL ||
+  process.env.RENDER_EXTERNAL_URL ||
+  (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : undefined) ||
+  'http://localhost:5173';
+
 export const env = {
   port: Number(process.env.PORT || 5000),
   nodeEnv: process.env.NODE_ENV || 'development',
-  clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+  clientUrl: resolvedClientUrl,
   databaseUrl: process.env.DATABASE_URL || 'mysql://root:password@localhost:3306/vibeshort',
   jwtAccessSecret:
     process.env.JWT_ACCESS_SECRET || 'vibeshort-dev-access-secret-key-change-in-prod-32c',

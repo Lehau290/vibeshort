@@ -27,6 +27,9 @@ ensureUploadDirs();
 const app = express();
 const httpServer = http.createServer(app);
 
+// Trust reverse proxy headers (Render, Railway, Nginx) for rate limiting & secure cookies
+app.set('trust proxy', 1);
+
 // Security & Core Middlewares
 app.use(
   helmet({
