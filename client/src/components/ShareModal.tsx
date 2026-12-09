@@ -18,7 +18,7 @@ export function ShareModal({ open, onClose, video, onShared }: ShareModalProps) 
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [sentTo, setSentTo] = useState<Set<string>>(new Set());
 
-  const shareUrl = `${window.location.origin}/video/${video.id}`;
+  const shareUrl = `${window.location.origin}/#video/${video.id}`;
 
   useEffect(() => {
     const dialog = dialogRef.current;

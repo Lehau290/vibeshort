@@ -1,4 +1,5 @@
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { NoSlashHashRouter } from './components/NoSlashHashRouter';
 import { AuthProvider } from './contexts/AuthContext';
 import { SocketProvider } from './contexts/SocketContext';
 import { ToastProvider } from './contexts/ToastContext';
@@ -18,7 +19,7 @@ import { AuthPage } from './pages/Auth/AuthPage';
 
 export function App() {
   return (
-    <HashRouter>
+    <NoSlashHashRouter>
       <ToastProvider>
         <AuthProvider>
           <SocketProvider>
@@ -53,7 +54,7 @@ export function App() {
           </SocketProvider>
         </AuthProvider>
       </ToastProvider>
-    </HashRouter>
+    </NoSlashHashRouter>
   );
 }
 
