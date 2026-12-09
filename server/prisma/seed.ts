@@ -44,7 +44,41 @@ async function main() {
     update: {},
   });
 
-  // 3. Demo Creators
+  // 3. Custom Accounts (Trung Hậu & Bảo Ngọc)
+  const trungHauHash = await bcrypt.hash('TrungHau@2026', 12);
+  const baoNgocHash = await bcrypt.hash('BaoNgoc@2026', 12);
+
+  await prisma.user.upsert({
+    where: { username: 'trunghau' },
+    create: {
+      username: 'trunghau',
+      email: 'trunghau@vibeshort.app',
+      passwordHash: trungHauHash,
+      displayName: 'Trung Hậu',
+      bio: 'VibeShort Creator & Admin ✨',
+      role: 'ADMIN',
+      status: 'ACTIVE',
+      settings: { create: {} },
+    },
+    update: {},
+  });
+
+  await prisma.user.upsert({
+    where: { username: 'baongoc' },
+    create: {
+      username: 'baongoc',
+      email: 'baongoc@vibeshort.app',
+      passwordHash: baoNgocHash,
+      displayName: 'Bảo Ngọc',
+      bio: 'Short videos & daily vibes 🌸',
+      role: 'USER',
+      status: 'ACTIVE',
+      settings: { create: {} },
+    },
+    update: {},
+  });
+
+  // 4. Demo Creators
   const demoPasswordHash = await bcrypt.hash('VibeShort@2026', 12);
 
   const creatorsData = [
