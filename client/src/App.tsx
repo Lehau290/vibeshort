@@ -1,0 +1,44 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './contexts/AuthContext';
+import { SocketProvider } from './contexts/SocketContext';
+import { AppLayout } from './layouts/AppLayout';
+import { HomePage } from './pages/Home/HomePage';
+import { ExplorePage } from './pages/Explore/ExplorePage';
+import { FollowingPage } from './pages/Following/FollowingPage';
+import { UploadPage } from './pages/Upload/UploadPage';
+import { VideoDetailPage } from './pages/VideoDetail/VideoDetailPage';
+import { SearchPage } from './pages/Search/SearchPage';
+import { ProfilePage } from './pages/Profile/ProfilePage';
+import { NotificationsPage } from './pages/Notifications/NotificationsPage';
+import { MessagesPage } from './pages/Messages/MessagesPage';
+import { SettingsPage } from './pages/Settings/SettingsPage';
+import { AdminPage } from './pages/Admin/AdminPage';
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <SocketProvider>
+          <AppLayout>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/explore" element={<ExplorePage />} />
+              <Route path="/following" element={<FollowingPage />} />
+              <Route path="/upload" element={<UploadPage />} />
+              <Route path="/video/:id" element={<VideoDetailPage />} />
+              <Route path="/search" element={<SearchPage />} />
+              <Route path="/profile/:username" element={<ProfilePage />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
+              <Route path="/messages" element={<MessagesPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/admin" element={<AdminPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </AppLayout>
+        </SocketProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}
+
+export default App;

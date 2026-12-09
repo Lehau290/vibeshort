@@ -1,0 +1,413 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+  SUSPENDED
+}
+
+enum VideoPrivacy {
+  PUBLIC
+  FOLLOWERS
+  PRIVATE
+}
+
+enum VideoStatus {
+  PROCESSING
+  READY
+  HIDDEN
+  FAILED
+}
+
+enum NotificationType {
+  LIKE
+  COMMENT
+  FOLLOW
+  MENTION
+  REPLY
+  MESSAGE
+  SYSTEM
+}
+
+enum ReportTargetType {
+  VIDEO
+  COMMENT
+  USER
+}
+
+enum ReportCategory {
+  INAPPROPRIATE_VIDEO
+  SPAM
+  IMPERSONATION
+  ABUSIVE_COMMENT
+  HARASSMENT
+  OTHER
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
+model User {
+  id                  String     @id @default(cuid())
+  username            String     @unique @db.VarChar(32)
+  email               String     @unique @db.VarChar(120)
+  passwordHash        String     @map("password_hash") @db.VarChar(255)
+  displayName         String     @map("display_name") @db.VarChar(60)
+  bio                 String?    @db.VarChar(300)
+  avatarUrl           String?    @map("avatar_url") @db.VarChar(500)
+  coverUrl            String?    @map("cover_url") @db.VarChar(500)
+  role                Role       @default(USER)
+  status              UserStatus @default(ACTIVE)
+  failedLoginAttempts Int        @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime?  @map("locked_until")
+  resetTokenHash      String?    @map("reset_token_hash") @db.VarChar(255)
+  resetTokenExpiresAt DateTime?  @map("reset_token_expires_at")
+  lastActiveAt        DateTime?  @map("last_active_at")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+
+  videos              Video[]
+  likes               Like[]
+  comments            Comment[]
+  commentLikes        CommentLike[]
+  followers           Follow[]             @relation("UserFollowers")
+  following           Follow[]             @relation("UserFollowing")
+  savedVideos         SavedVideo[]
+  sentMessages        Message[]
+  conversationMembers ConversationMember[]
+  notifications       Notification[]       @relation("NotificationRecipient")
+  actedNotifications  Notification[]       @relation("NotificationActor")
+  reportsFiled        Report[]             @relation("ReportReporter")
+  reportsHandled      Report[]             @relation("ReportResolver")
+  views               View[]
+  refreshTokens       RefreshToken[]
+  blocksInitiated     Block[]              @relation("Blocker")
+  blocksReceived      Block[]              @relation("Blocked")
+  settings            UserSetting?
+  searchHistories     SearchHistory[]
+
+  @@index([username])
+  @@index([displayName])
+  @@index([createdAt])
+  @@map("users")
+}
+
+model Video {
+  id            String       @id @default(cuid())
+  authorId      String       @map("author_id")
+  title         String       @db.VarChar(150)
+  description   String?      @db.Text
+  videoUrl      String       @map("video_url") @db.VarChar(500)
+  thumbnailUrl  String?      @map("thumbnail_url") @db.VarChar(500)
+  musicTitle    String?      @map("music_title") @db.VarChar(150)
+  category      String?      @db.VarChar(50)
+  durationSec   Int          @default(0) @map("duration_sec")
+  fileSizeBytes BigInt       @default(0) @map("file_size_bytes")
+  mimeType      String       @default("video/mp4") @map("mime_type") @db.VarChar(50)
+  privacy       VideoPrivacy @default(PUBLIC)
+  allowComments Boolean      @default(true) @map("allow_comments")
+  status        VideoStatus  @default(READY)
+  shareCount    Int          @default(0) @map("share_count")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  author       User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  likes        Like[]
+  comments     Comment[]
+  hashtags     VideoHashtag[]
+  savedBy      SavedVideo[]
+  views        View[]
+  sharedInMsgs Message[]
+
+  @@index([authorId])
+  @@index([createdAt])
+  @@index([category])
+  @@index([privacy, status, createdAt])
+  @@map("videos")
+}
+
+model Like {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  videoId   String   @map("video_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, videoId])
+  @@index([videoId])
+  @@map("likes")
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  videoId   String   @map("video_id")
+  authorId  String   @map("author_id")
+  parentId  String?  @map("parent_id")
+  content   String   @db.VarChar(1000)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  video   Video         @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  author  User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent  Comment?      @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies Comment[]     @relation("CommentReplies")
+  likes   CommentLike[]
+
+  @@index([videoId, createdAt])
+  @@index([parentId])
+  @@index([authorId])
+  @@map("comments")
+}
+
+model CommentLike {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  commentId String   @map("comment_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, commentId])
+  @@map("comment_likes")
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String   @map("follower_id")
+  followingId String   @map("following_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  follower  User @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model Hashtag {
+  id        String   @id @default(cuid())
+  name      String   @unique @db.VarChar(60)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  videos VideoHashtag[]
+
+  @@index([name])
+  @@map("hashtags")
+}
+
+model VideoHashtag {
+  id        String   @id @default(cuid())
+  videoId   String   @map("video_id")
+  hashtagId String   @map("hashtag_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  video   Video   @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  hashtag Hashtag @relation(fields: [hashtagId], references: [id], onDelete: Cascade)
+
+  @@unique([videoId, hashtagId])
+  @@index([hashtagId])
+  @@map("video_hashtags")
+}
+
+model SavedVideo {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  videoId   String   @map("video_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, videoId])
+  @@index([userId, createdAt])
+  @@map("saved_videos")
+}
+
+model Conversation {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  members  ConversationMember[]
+  messages Message[]
+
+  @@index([updatedAt])
+  @@map("conversations")
+}
+
+model ConversationMember {
+  id             String    @id @default(cuid())
+  conversationId String    @map("conversation_id")
+  userId         String    @map("user_id")
+  lastReadAt     DateTime? @map("last_read_at")
+  joinedAt       DateTime  @default(now()) @map("joined_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_members")
+}
+
+model Message {
+  id             String    @id @default(cuid())
+  conversationId String    @map("conversation_id")
+  senderId       String    @map("sender_id")
+  content        String    @db.Text
+  sharedVideoId  String?   @map("shared_video_id")
+  readAt         DateTime? @map("read_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  sharedVideo  Video?       @relation(fields: [sharedVideoId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
+  @@map("messages")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  actorId   String?          @map("actor_id")
+  type      NotificationType
+  title     String           @db.VarChar(150)
+  body      String           @db.VarChar(300)
+  linkUrl   String?          @map("link_url") @db.VarChar(255)
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user  User  @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor User? @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model Report {
+  id             String           @id @default(cuid())
+  reporterId     String           @map("reporter_id")
+  targetType     ReportTargetType @map("target_type")
+  targetId       String           @map("target_id")
+  category       ReportCategory
+  reason         String           @db.VarChar(500)
+  status         ReportStatus     @default(PENDING)
+  resolutionNote String?          @map("resolution_note") @db.VarChar(500)
+  resolvedById   String?          @map("resolved_by_id")
+  resolvedAt     DateTime?        @map("resolved_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  reporter   User  @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedBy User? @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+  @@map("reports")
+}
+
+model View {
+  id           String   @id @default(cuid())
+  videoId      String   @map("video_id")
+  userId       String?  @map("user_id")
+  sessionKey   String?  @map("session_key") @db.VarChar(64)
+  watchSeconds Int      @default(0) @map("watch_seconds")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  video Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([videoId, createdAt])
+  @@index([userId, videoId])
+  @@map("views")
+}
+
+model RefreshToken {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(255)
+  userAgent  String?   @map("user_agent") @db.VarChar(255)
+  ipAddress  String?   @map("ip_address") @db.VarChar(64)
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String   @map("blocker_id")
+  blockedId String   @map("blocked_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  blocker User @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@map("blocks")
+}
+
+model UserSetting {
+  id                   String   @id @default(cuid())
+  userId               String   @unique @map("user_id")
+  privateAccount       Boolean  @default(false) @map("private_account")
+  allowMessagesFromAll Boolean  @default(true) @map("allow_messages_from_all")
+  showOnlineStatus     Boolean  @default(true) @map("show_online_status")
+  notifyLikes          Boolean  @default(true) @map("notify_likes")
+  notifyComments       Boolean  @default(true) @map("notify_comments")
+  notifyFollows        Boolean  @default(true) @map("notify_follows")
+  notifyMessages       Boolean  @default(true) @map("notify_messages")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+model SearchHistory {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  query     String   @db.VarChar(120)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("search_histories")
+}
+
+model SystemConfig {
+  id               String   @id @default("default")
+  maxVideoSizeMb   Int      @default(100) @map("max_video_size_mb")
+  allowedMimeTypes String   @default("video/mp4,video/webm") @map("allowed_mime_types") @db.VarChar(255)
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("system_configs")
+}
